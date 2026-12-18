@@ -18,6 +18,10 @@ import os
 import re
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+
+
 def validate(skill_path: str, quiet: bool = False, count_lines: bool = False,
              min_hits: int = 0, max_hits: int = 0) -> int:
     base = os.path.dirname(os.path.abspath(skill_path))
@@ -36,6 +40,8 @@ def validate(skill_path: str, quiet: bool = False, count_lines: bool = False,
     search_marker = re.compile(r'搜["“][^"”]+["”]')
     for i, line in enumerate(lines, 1):
         if search_marker.search(line) and not pattern.search(line):
+            if line.lstrip().startswith("#"):
+                continue      # 章节标题里的格式说明（如 `文件 搜"关键词"`），非引用
             skipped += 1
             if not quiet:
                 print(f"  [跳过·格式不匹配] 行{i}: {line.strip()[:80]}")
@@ -54,9 +60,13 @@ def validate(skill_path: str, quiet: bool = False, count_lines: bool = False,
             if kw not in content:
                 problems.append((i, fname, kw, "关键词不存在"))
                 continue
-            # 命中量阈值检查（按行口径，与 25-index-audit.md 关键词选择原则一致）
+            # 命中量阈值检查：--count-lines 按行口径（grep -c 语义，与审计口径一致），
+            # 否则按出现次数口径
             if min_hits or max_hits:
-                hits = sum(1 for l in content.split("\n") if kw in l)
+                if count_lines:
+                    hits = sum(1 for l in content.split("\n") if kw in l)
+                else:
+                    hits = content.count(kw)
                 if min_hits and hits < min_hits:
                     threshold_warns.append((i, fname, kw, hits, f"<{min_hits}行·不单独索引"))
                 if max_hits and hits > max_hits:
@@ -65,6 +75,8 @@ def validate(skill_path: str, quiet: bool = False, count_lines: bool = False,
     if not quiet:
         print(f"引用总数: {checked}, 失效: {len(problems)}, 跳过(格式不匹配): {skipped}"
               + (f", 阈值警告: {len(threshold_warns)}" if threshold_warns else ""))
+    elif not problems and not threshold_warns:
+        print(f"关键词引用: {checked} 条，失效 0  [PASS]")
     for ln, fname, kw, reason in problems:
         print(f"  [失效] 行{ln}: {fname} 搜\"{kw}\" -> {reason}")
     for ln, fname, kw, hits, reason in threshold_warns:

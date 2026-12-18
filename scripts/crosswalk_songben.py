@@ -28,6 +28,9 @@ import os
 import re
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+
 PUNCT = re.compile(r"[。，；：！？、\s…．·“”‘’（）()《》〈〉「」\[\]【】]")
 VERSE = re.compile(r"（[一二三四五六七八九十百零〇\d]{1,4}）(.{4,}?)［原文］", re.S)
 
@@ -51,7 +54,8 @@ def fold(s: str) -> str:
 
 
 def load_songben(path: str):
-    raw = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as f:
+        raw = f.read()
     secs, pos = {}, 0
     for line in raw.split("\n"):
         m = re.match(r"^## (.+)$", line)
@@ -70,7 +74,8 @@ def sec_of(secs: dict, offset: int) -> str:
 
 
 def extract_yu(path: str):
-    raw = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as f:
+        raw = f.read()
     out = []
     for blk in re.split(r"(?m)^### ", raw)[1:]:
         title = blk.split("\n", 1)[0].strip()

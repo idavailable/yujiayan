@@ -2,14 +2,16 @@
 # -*- coding: utf-8 -*-
 """蒸馏器自身健康检查（把 SKILL.md 里「注册前必检」的条款变成可执行断言）
 
-实现 6 项检查，任一失败退出码 1，可直接接 CI：
+实现 8 项检查，任一失败退出码 1，可直接接 CI：
 
-  1. 版本一致性   SKILL.md frontmatter / README 徽章 / CHANGELOG 首条 / index.html 四处的版本号必须相同（S16）
-  2. 死链         SKILL.md 引用的 references/ 文件必须真实存在（产出模板文件除外）（B5 必检）
+  1. 版本一致性   SKILL.md frontmatter / README 徽章 / CHANGELOG 首条 / 打包清单 的版本号必须相同（S16）
+  2. 死链         SKILL.md 引用的 references/ cases/ modules/ scripts/ 文件必须真实存在（B5 必检）
   3. 孤儿文件     references/ 下每个文件都必须被 SKILL.md 提及，防「写了没人用」（S12）
   4. 近似重复     任意两份 md 的行集相似度 > 阈值即报警，防同文档两版本并存（G3）
   5. 编码卫生     U+FFFD 替换符残留（白名单见 --allow-fffd）（S15）
   6. 行号残留     SKILL.md 正文直写行号（`详见第N行` / `L1234`），只允许存在于 INDEX 文件（V3.6）
+  7. 关键词行数   SKILL.md 关键词索引里「（N 行）」标注须与语料实际命中行数一致
+  8. 医案计数     cases/00-index.md 与 SKILL.md 的分类案数须与各案文件实际 `## ` 条目数一致
 
 用法：
     python3 scripts/health_check.py
@@ -20,19 +22,9 @@ import argparse
 import os
 import re
 import sys
-from collections import defaultdict
 
-# 蒸馏「产出 skill」时才存在的文件，框架侧不应存在，不算死链
-TEMPLATE_PATHS = {
-    "references/01-core-philosophy.md", "references/02-decision-heuristics.md",
-    "references/03-expression-dna.md", "references/04-antipatterns-boundaries.md",
-    "references/05-biography-legacy.md", "references/06-tensions.md",
-    "references/07-intellectual-lineage.md", "references/08-faq.md",
-    "references/09-clinical-safety.md", "references/11-diet-wellness.md",
-    "references/12-dosage-framework.md", "references/23-gongfa-system.md",
-    "references/24-formula-pattern-system.md", "references/modern-disease-mapping.md",
-    "references/02_Decision.md",
-}
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
 
 # 这些文件本身就是在讲乱码/编码，含 U+FFFD 属正常示例
 DEFAULT_FFFD_ALLOW = {"references/32-encoding-hygiene.md", "references/18-error-handling.md"}
@@ -80,6 +72,11 @@ def check_version(root, res):
         m = re.search(r"版本\s*<b>\s*(V[\d.]+[a-z]?)\s*</b>", read(idx))
         if m:
             found["index.html"] = m.group(1).lstrip("Vv")
+    pack = os.path.join(root, "打包清单.md")
+    if os.path.exists(pack):
+        m = re.search(r"^#\s*打包清单\s*·\s*\S+\s*[vV]([\d.]+[a-z]?)", read(pack), re.M)
+        if m:
+            found["打包清单"] = m.group(1)
 
     if len(found) < 2:
         res.add("1. 版本一致性", True,
@@ -96,13 +93,9 @@ def check_links(root, res):
         res.add("2. 死链", False, "SKILL.md 不存在")
         return
     text = read(skill_path)
-    refs = set(re.findall(r"(?:references|cases|modules)/[A-Za-z0-9_./-]+\.(?:md|txt|py)", text))
+    refs = set(re.findall(r"(?:references|cases|modules|scripts)/[A-Za-z0-9_./-]+\.(?:md|txt|py)", text))
     dead = []
     for r in sorted(refs):
-        if r in TEMPLATE_PATHS:
-            continue
-        if r.startswith("modules/") or r.startswith("cases/"):
-            continue          # 产出 skill 的原文/医案目录，框架侧本就没有
         if not os.path.exists(os.path.join(root, r)):
             dead.append(r)
     res.add("2. 死链", not dead, f"死链 {len(dead)}: {dead}" if dead else f"检查 {len(refs)} 条引用")
@@ -185,6 +178,62 @@ def check_lineno(root, res):
     res.add("6. 行号残留", not hits, f"行 {hits[:12]}" if hits else "0 处")
 
 
+def check_keyword_counts(root, res):
+    """SKILL.md 关键词索引中「（N 行）」标注须与语料实际命中行数一致。"""
+    skill_path = os.path.join(root, "SKILL.md")
+    if not os.path.exists(skill_path):
+        res.add("7. 关键词行数", True, "跳过（无 SKILL.md）")
+        return
+    pat = re.compile(
+        r"`((?:modules|references|cases)/[^`]+?\.md)\s+搜[\"“]([^\"”]+)[\"”]`"
+        r"\s*（(\d+)\s*行"
+    )
+    stale, checked = [], 0
+    for m in pat.finditer(read(skill_path)):
+        rel, kw, claimed = m.group(1), m.group(2), int(m.group(3))
+        p = os.path.join(root, rel)
+        if not os.path.exists(p):
+            continue          # 死链由第 2 项负责
+        checked += 1
+        actual = sum(1 for line in read(p).split("\n") if kw in line)
+        if actual != claimed:
+            stale.append(f"{os.path.basename(rel)} 搜\"{kw}\" 标注 {claimed} / 实际 {actual}")
+    res.add("7. 关键词行数", not stale,
+            f"标注过期: {stale}" if stale else f"核对 {checked} 处「（N 行）」标注")
+
+
+def check_case_counts(root, res):
+    """医案分类表的案数须与各案文件实际 `## ` 条目数一致。"""
+    idx_path = os.path.join(root, "cases", "00-index.md")
+    skill_path = os.path.join(root, "SKILL.md")
+    if not os.path.exists(idx_path):
+        res.add("8. 医案计数", True, "跳过（无 cases/00-index.md）")
+        return
+    actual = {}
+    for fn in sorted(os.listdir(os.path.join(root, "cases"))):
+        if not re.match(r"^(0[1-9]|1\d)-.+\.md$", fn):
+            continue
+        actual[fn] = sum(1 for line in read(os.path.join(root, "cases", fn)).split("\n")
+                         if line.startswith("## "))
+    bad, checked = [], 0
+    for doc in (idx_path, skill_path):
+        if not os.path.exists(doc):
+            continue
+        for line in read(doc).split("\n"):
+            m = re.search(r"`?cases/(\d\d-[a-z0-9-]+\.md)`?\s*\|.*?\|\s*(\d+)", line)
+            if not m:
+                continue
+            fn, claimed = m.group(1), int(m.group(2))
+            if fn not in actual:
+                bad.append(f"{os.path.basename(doc)} 引用不存在: {fn}")
+                continue
+            checked += 1
+            if actual[fn] != claimed:
+                bad.append(f"{os.path.basename(doc)} {fn} 标 {claimed} / 实际 {actual[fn]}")
+    res.add("8. 医案计数", not bad,
+            f"不一致: {bad}" if bad else f"核对 {checked} 处案数（{len(actual)} 个文件，共 {sum(actual.values())} 案）")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="蒸馏器自身健康检查")
     ap.add_argument("--root", default=".", help="仓库根目录（默认当前目录）")
@@ -202,6 +251,8 @@ def main() -> int:
     check_dup(args.root, res, args.dup_threshold)
     check_encoding(args.root, res, allow)
     check_lineno(args.root, res)
+    check_keyword_counts(args.root, res)
+    check_case_counts(args.root, res)
 
     for name, ok, detail in res.rows:
         if args.quiet and ok:

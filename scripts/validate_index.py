@@ -11,8 +11,12 @@
 退出码：0 = 全部一致；1 = 存在不匹配（可接 CI）
 """
 import argparse
+import os
 import re
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
 
 
 def main() -> int:

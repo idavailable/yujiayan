@@ -35,6 +35,9 @@ import os
 import re
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+
 PUNCT = re.compile(r"[。，；：！？、\s…\uff0e·]")
 QUOTE = re.compile(r"「([^」]{8,})」")
 CASE_SPLIT = re.compile(r"(?m)^## ")

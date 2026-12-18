@@ -38,6 +38,9 @@ import os
 import re
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+
 PUNCT = re.compile(r"[。，；：！？、\s…\uff0e·]")
 QUOTE = re.compile(r"「([^」]{4,})」")
 SENT_END = "。！？；"
@@ -69,10 +72,17 @@ def main() -> int:
     ap.add_argument("--md", help="输出核对表的 markdown 路径")
     ap.add_argument("--docs", nargs="*", help="待查文件/目录，默认 cases references SKILL.md")
     ap.add_argument("--ctx", type=int, default=14, help="前文/后文各取多少字（默认 14）")
-    ap.add_argument("--hot", action="store_true", help="只列丢了否定／条件词的")
+    ap.add_argument("--hot", action="store_true",
+                    help="只列丢了否定／条件词的；与 --md 同用时核对表也只写这些")
+    ap.add_argument("--corpus", nargs="*", default=CORPUS, help="语料文件（默认三书正文）")
     args = ap.parse_args()
 
-    raw = "\n".join(open(p, encoding="utf-8").read() for p in CORPUS if os.path.exists(p))
+    raws = []
+    for p in args.corpus:
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                raws.append(f.read())
+    raw = "\n".join(raws)
     if not raw:
         print("未找到语料", file=sys.stderr)
         return 2
@@ -89,7 +99,9 @@ def main() -> int:
     for d in flat:
         if not os.path.exists(d):
             continue
-        for ln, line in enumerate(open(d, encoding="utf-8").read().split("\n"), 1):
+        with open(d, encoding="utf-8") as f:
+            doc_lines = f.read().split("\n")
+        for ln, line in enumerate(doc_lines, 1):
             if line.startswith("#") or "胡卣臣" in line:
                 continue
             for m in QUOTE.finditer(line):
@@ -150,6 +162,7 @@ def main() -> int:
         print("\n未发现丢掉否定／条件词的截断。")
 
     if args.md:
+        out_rows = hot if args.hot else rows
         with open(args.md, "w", encoding="utf-8") as f:
             f.write("# 引文压缩核对表\n\n")
             f.write(f"共 {total} 条：句界完整 {counts['全']}、已标省略 {counts['省']}、"
@@ -159,8 +172,8 @@ def main() -> int:
             f.write("> 电子本几乎每数字一「。」断句，《尚论篇》更几乎不分句，"
                     "故「句界」只是形式标记，不等于语义完整。\n\n")
             f.write("| # | 位置 | 类 | 引文 | 前丢 | 后丢 |\n|--:|---|:--:|---|---|---|\n")
-            for i, r in enumerate(rows, 1):
-                if r["kind"] == "全":
+            for i, r in enumerate(out_rows, 1):
+                if not args.hot and r["kind"] == "全":
                     continue
                 f.write(f"| {i} | {os.path.basename(r['doc'])}:{r['ln']} | {r['kind']} | "
                         f"{r['q'][:60]} | {r['drop_pre'][:24]} | {r['drop_post'][:24]} |\n")

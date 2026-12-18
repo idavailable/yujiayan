@@ -22,6 +22,10 @@ import os
 import re
 import sys
 
+# 允许在任意工作目录下运行：默认路径一律相对仓库根目录解析
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+
 PUNCT = re.compile(r"[。，；：！？、\s…\uff0e·]")
 QUOTE = re.compile(r"「([^」]{4,})」")
 # 这些章节里的是"反例／模板／格式占位"，本就不是原文引用，跳过

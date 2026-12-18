@@ -3,7 +3,8 @@
 > ⚠️ **本仓库仅供中医文献与学术方法研究，不构成任何诊疗建议，不提供处方与剂量。**
 > 有病请就医。仓库内一切"治法"均为**历史文本的整理与还原**，不是可执行的医疗方案。
 
-[![Version](https://img.shields.io/badge/版本-V0.4.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/版本-V0.4.1-blue)](CHANGELOG.md)
+[![Verify](https://github.com/idavailable/yujiayan/actions/workflows/verify.yml/badge.svg)](https://github.com/idavailable/yujiayan/actions/workflows/verify.yml)
 [![Corpus](https://img.shields.io/badge/语料-三书%2031.8万字-orange)]()
 [![Coverage](https://img.shields.io/badge/15维度-14%2F15-green)]()
 [![License](https://img.shields.io/badge/代码-MIT-lightgrey)](LICENSE)
@@ -74,8 +75,8 @@
 ## 目录
 
 ```
-yujiayan-skill/
-├── SKILL.md                     # 主文件（文言速查卡 + 三条诚实标注 + 关键词索引 25 条）
+yujiayan/
+├── SKILL.md                     # 主文件（回答流程 + 文言速查卡 + 四条诚实标注 + 关键词索引 26 条）
 ├── CHANGELOG.md                 # 版本记录（含实证数据与诚实缺口）
 ├── modules/
 │   ├── 00-index.md              # 三书总导航（跨书主题地图）
@@ -107,17 +108,19 @@ yujiayan-skill/
 │   ├── 12-dosage-framework.md   # 三体系剂量
 │   ├── 24-formula-pattern-system.md  # 三纲三方 + 清燥救肺汤
 │   ├── 40-songben-crosswalk.md  # 宋本↔喻氏重编本（S8 高危）：结构对照+10 处锚点
-│   └── 41-shanglun-structure.md # 五步条辨法
-└── scripts/                     # 9 个校验工具（全部可独立运行）
-    ├── health_check.py          # 仓库自检 6 项（版本/死链/孤儿/重复/编码/行号）
-    ├── check_quotes.py          # 引文核验：329 条，查改字·改标点·臆补缺字
-    ├── check_speaker.py         # 说话人归属审计：查把评语/病家语当传主语
-    ├── audit_truncation.py      # 压缩失真审计：摊开每条引文丢掉的前后文
+│   ├── 41-shanglun-structure.md # 五步条辨法
+│   └── 42-songben-collation.md  # 351 条逐条校勘（逐字同 175／异文 140／未见 36）
+└── scripts/                     # 10 个校验工具（全部可独立运行，任意目录可跑）
+    ├── verify.py                # 一键全量自检（9 项汇总，CI 入口）
+    ├── health_check.py          # 仓库自检 8 项（版本/死链/孤儿/重复/编码/行号/关键词行数/医案计数）
+    ├── check_quotes.py          # 引文核验：376 条，查改字·改标点·臆补缺字
+    ├── check_speaker.py         # 说话人归属审计：414 条，查把评语/病家语当传主语
+    ├── audit_truncation.py      # 压缩失真审计：482 条，摊开每条引文丢掉的前后文
     ├── crosswalk_songben.py     # 尚论篇引文 ↔ 宋本逐条校勘（351 条）
-    ├── validate_keyword_refs.py # 关键词索引有效性
+    ├── validate_keyword_refs.py # 关键词索引有效性（26 条）
     ├── validate_index.py        # 索引行号与原文逐行一致性
-    ├── extract_titles.py        # 标题提取
-    └── gen_index.py             # 索引生成
+    ├── extract_titles.py        # 标题提取（通用工具）
+    └── gen_index.py             # 索引生成（通用工具）
 ```
 
 ## 引号约定（重要）
@@ -146,7 +149,8 @@ cp -r yujiayan-skill ~/.workbuddy/skills/yujiayan
 
 ```bash
 cd ~/.workbuddy/skills/yujiayan
-python3 scripts/health_check.py       # 6/6
+python3 scripts/verify.py             # 一键全量：9/9 通过
+python3 scripts/health_check.py       # 8/8
 python3 scripts/check_quotes.py       # 不符 0
 ```
 
@@ -156,16 +160,28 @@ python3 scripts/check_quotes.py       # 不符 0
 
 ## 校验
 
+**一键全量**（推荐；GitHub Actions 每次 push/PR 自动跑同一入口）：
+
 ```bash
-python3 scripts/health_check.py                              # 6/6
-python3 scripts/check_quotes.py                               # 333 条引文，不符 0
-python3 scripts/check_speaker.py                              # 371 条，评语误引 0
-python3 scripts/audit_truncation.py                           # 437 条，出核对表
-python3 scripts/validate_keyword_refs.py --skill SKILL.md     # 25 条 0 失效
+python3 scripts/verify.py                                     # 9/9 通过
+```
+
+**分项**：
+
+```bash
+python3 scripts/health_check.py                               # 8/8
+python3 scripts/check_quotes.py                               # 376 条引文，不符 0
+python3 scripts/check_speaker.py                              # 414 条，评语误引 0
+python3 scripts/audit_truncation.py                           # 482 条，出核对表
+python3 scripts/audit_truncation.py --hot --md 核对表.md       # 只看丢了否定/条件词的
+python3 scripts/crosswalk_songben.py                          # 351 条已判
+python3 scripts/validate_keyword_refs.py --skill SKILL.md     # 26 条 0 失效
 python3 scripts/validate_index.py --index modules/00-index-yuyicao.md  --src modules/01-yuyicao.md
 python3 scripts/validate_index.py --index modules/00-index-yimenfalu.md --src modules/02-yimen-falu.md
 python3 scripts/validate_index.py --index modules/00-index-shanglun.md  --src modules/03-shanglun-pian.md
 ```
+
+> 所有脚本都按「仓库根目录」解析默认路径，可在任意目录下直接运行。
 
 ## 覆盖率自评：14/15
 
